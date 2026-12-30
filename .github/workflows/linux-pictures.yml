@@ -1,0 +1,40 @@
+name: Linux picture tools
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/linux-pictures.yml
+      - picture_tools.py
+      - channel_art.py
+      - setup_channel.py
+      - post_content.py
+      - tests/test_picture_tools.py
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    # Skip automatic development checks on creators' channel repositories.
+    if: github.repository == 'FIRECATCHER404/MyTube' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise native Tk with Fedora's base Pillow package
+        run: |
+          docker run --rm -i -v "$GITHUB_WORKSPACE:/work:ro" -w /work \
+            registry.fedoraproject.org/fedora:45 bash -eu <<'CHECK'
+          dnf -y --setopt=install_weak_deps=False install python3-tkinter python3-pillow xorg-x11-server-Xvfb dejavu-sans-fonts
+          export DISPLAY=:99 PYTHONDONTWRITEBYTECODE=1
+          Xvfb "$DISPLAY" -screen 0 1280x800x24 -nolisten tcp &
+          for i in {1..50}; do [ -S /tmp/.X11-unix/X99 ] && break || sleep .1; done
+          python3 picture_tools.py
+          python3 -m unittest discover -s tests -p test_picture_tools.py -v
+          python3 -m unittest discover -s tests -p test_channel_art.py -v
+          python3 -m unittest discover -s tests -p test_posts.py -v
+          CHECK
